@@ -1,23 +1,17 @@
-// Instantly's API returns no Access-Control-Allow-Origin header, so a direct
-// browser request to https://api.instantly.ai is blocked by CORS before it
-// even reaches the network — no request header or fetch option changes that.
-// In dev/preview this goes through the same-origin Vite proxy configured in
-// vite.config.js, which forwards to Instantly server-to-server. There is no
-// such proxy in a static production build — see the README's CORS section.
-const BASE_URL = '/instantly-api'
+// Instantly's API returns no Access-Control-Allow-Origin header, so a direct browser request to
+// https://api.instantly.ai is blocked by CORS before it even reaches the network — no request
+// header or fetch option changes that. This app never calls that domain directly: it calls
+// /api/instantly/* on its own origin, which a server-side proxy forwards to Instantly, attaching
+// the Authorization header itself from a server-only INSTANTLY_API_KEY env var (not VITE_-
+// prefixed, so it's never bundled into this client code). Locally that proxy is Vite's dev/
+// preview server (vite.config.js); in production it's the Vercel function at
+// api/instantly/[...path].js. The client here never sees or sends the key at all.
+const BASE_URL = '/api/instantly'
 
-/** Thrown when VITE_INSTANTLY_API_KEY is missing or blank. */
-export class ApiKeyMissingError extends Error {
-  constructor() {
-    super('API key not configured — add VITE_INSTANTLY_API_KEY in your environment variables')
-    this.name = 'ApiKeyMissingError'
-  }
-}
-
-/** Thrown when the API itself rejects the key (401). */
+/** Thrown when the proxy can't authenticate with Instantly — missing or invalid API key. */
 export class ApiAuthError extends Error {
   constructor() {
-    super('API key not configured — add VITE_INSTANTLY_API_KEY in your environment variables')
+    super("Can't authenticate with Instantly — check that INSTANTLY_API_KEY is set correctly in this deployment's environment variables")
     this.name = 'ApiAuthError'
   }
 }
@@ -31,18 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-function getApiKey() {
-  return import.meta.env.VITE_INSTANTLY_API_KEY
-}
-
-export function hasApiKey() {
-  const key = getApiKey()
-  return typeof key === 'string' && key.trim().length > 0
-}
-
 async function apiFetch(path, { params } = {}) {
-  if (!hasApiKey()) throw new ApiKeyMissingError()
-
   const url = new URL(BASE_URL + path, window.location.origin)
   if (params) {
     for (const [key, value] of Object.entries(params)) {
@@ -57,11 +40,7 @@ async function apiFetch(path, { params } = {}) {
 
   let response
   try {
-    response = await fetch(url.toString(), {
-      headers: {
-        Authorization: `Bearer ${getApiKey()}`,
-      },
-    })
+    response = await fetch(url.toString())
   } catch (err) {
     throw new ApiError(`Network error reaching the Instantly API: ${err.message}`, 0)
   }
@@ -103,4 +82,3 @@ export async function fetchCampaignsAnalytics() {
   const data = await apiFetch('/campaigns/analytics')
   return Array.isArray(data) ? data : []
 }
-

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiAuthError, ApiKeyMissingError, fetchAllCampaigns, fetchCampaignsAnalytics, hasApiKey } from '../lib/instantlyApi'
+import { ApiAuthError, fetchAllCampaigns, fetchCampaignsAnalytics } from '../lib/instantlyApi'
 
 // "Initial sent" is new_leads_contacted_count — the count of distinct leads who were sent the
 // first-step email, which is what "initial sent" means: one per person in the campaign, not
@@ -74,12 +74,6 @@ export function useCampaignsData() {
     setLoading(true)
     setFatalError(null)
 
-    if (!hasApiKey()) {
-      setFatalError(new ApiKeyMissingError())
-      setLoading(false)
-      return
-    }
-
     try {
       const [rawCampaigns, analytics] = await Promise.all([fetchAllCampaigns(), fetchCampaignsAnalytics()])
       const analyticsByCampaign = new Map(analytics.map((a) => [a.campaign_id, a]))
@@ -88,7 +82,7 @@ export function useCampaignsData() {
       merged.sort((a, b) => (b.createdAt ? Date.parse(b.createdAt) : 0) - (a.createdAt ? Date.parse(a.createdAt) : 0))
       setCampaigns(merged)
     } catch (err) {
-      if (err instanceof ApiKeyMissingError || err instanceof ApiAuthError) {
+      if (err instanceof ApiAuthError) {
         setFatalError(err)
       } else {
         pushToast(err.message || 'Failed to load campaign data.')
