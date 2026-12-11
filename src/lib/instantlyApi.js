@@ -1,17 +1,28 @@
 // Instantly's API returns no Access-Control-Allow-Origin header, so a direct browser request to
 // https://api.instantly.ai is blocked by CORS before it even reaches the network — no request
 // header or fetch option changes that. This app never calls that domain directly: it calls
-// /api/instantly/* on its own origin, which a server-side proxy forwards to Instantly, attaching
-// the Authorization header itself from a server-only INSTANTLY_API_KEY env var (not VITE_-
-// prefixed, so it's never bundled into this client code). Locally that proxy is Vite's dev/
-// preview server (vite.config.js); in production it's the Vercel function at
-// api/instantly/[...path].js. The client here never sees or sends the key at all.
+// /api/instantly/* on its own origin, which a proxy forwards to Instantly server-to-server
+// (where CORS doesn't apply) and returns the response. That proxy holds no secret of its own —
+// it just forwards whatever Authorization header this file attaches, which comes from the key
+// the user typed in once and this browser stored (see apiKeyStorage.js). Locally the proxy is
+// Vite's dev/preview server (vite.config.js); in production it's the Vercel function at
+// api/instantly/[...path].js.
+import { getStoredApiKey } from './apiKeyStorage'
+
 const BASE_URL = '/api/instantly'
 
-/** Thrown when the proxy can't authenticate with Instantly — missing or invalid API key. */
+/** Thrown when no API key has been entered/stored yet. */
+export class ApiKeyMissingError extends Error {
+  constructor() {
+    super('No Instantly API key is connected yet.')
+    this.name = 'ApiKeyMissingError'
+  }
+}
+
+/** Thrown when Instantly itself rejects the stored key (401). */
 export class ApiAuthError extends Error {
   constructor() {
-    super("Can't authenticate with Instantly — check that INSTANTLY_API_KEY is set correctly in this deployment's environment variables")
+    super('That API key was rejected by Instantly. Check it and try again.')
     this.name = 'ApiAuthError'
   }
 }
@@ -26,6 +37,9 @@ export class ApiError extends Error {
 }
 
 async function apiFetch(path, { params } = {}) {
+  const apiKey = getStoredApiKey()
+  if (!apiKey) throw new ApiKeyMissingError()
+
   const url = new URL(BASE_URL + path, window.location.origin)
   if (params) {
     for (const [key, value] of Object.entries(params)) {
@@ -40,7 +54,9 @@ async function apiFetch(path, { params } = {}) {
 
   let response
   try {
-    response = await fetch(url.toString())
+    response = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${apiKey}` },
+    })
   } catch (err) {
     throw new ApiError(`Network error reaching the Instantly API: ${err.message}`, 0)
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import TopBar from './components/TopBar'
 import SummaryBar from './components/SummaryBar'
 import FilterPills from './components/FilterPills'
@@ -8,8 +8,9 @@ import CardSkeleton from './components/CardSkeleton'
 import Pagination from './components/Pagination'
 import DetailPanel from './components/DetailPanel'
 import ToastStack from './components/ToastStack'
-import ApiKeyError from './components/ApiKeyError'
+import ApiKeyPrompt from './components/ApiKeyPrompt'
 import { useDarkMode } from './hooks/useDarkMode'
+import { useApiKey } from './hooks/useApiKey'
 import { useCampaignsData } from './hooks/useCampaignsData'
 import { getStatusMeta } from './lib/campaignStatus'
 import { computeAggregate } from './lib/metrics'
@@ -18,7 +19,39 @@ const PAGE_SIZE = 9
 
 export default function App() {
   const [isDark, setIsDark] = useDarkMode()
-  const { campaigns, loading, fatalError, toasts, dismissToast } = useCampaignsData()
+  const { apiKey, saveApiKey, clearApiKey } = useApiKey()
+  const [keyError, setKeyError] = useState(null)
+  const toggleDark = () => setIsDark((d) => !d)
+
+  // Called when a request comes back unauthorized — bounce back to the key-entry screen rather
+  // than leaving the dashboard stuck on a dead-end error state.
+  const handleAuthError = useCallback(
+    (message) => {
+      clearApiKey()
+      setKeyError(message)
+    },
+    [clearApiKey],
+  )
+
+  if (!apiKey) {
+    return (
+      <ApiKeyPrompt
+        isDark={isDark}
+        onToggleDark={toggleDark}
+        error={keyError}
+        onSubmit={(key) => {
+          setKeyError(null)
+          saveApiKey(key)
+        }}
+      />
+    )
+  }
+
+  return <Dashboard isDark={isDark} onToggleDark={toggleDark} onDisconnect={clearApiKey} onAuthError={handleAuthError} />
+}
+
+function Dashboard({ isDark, onToggleDark, onDisconnect, onAuthError }) {
+  const { campaigns, loading, toasts, dismissToast } = useCampaignsData(onAuthError)
 
   const [selectedIds, setSelectedIds] = useState(() => new Set())
   const [statusFilter, setStatusFilter] = useState('all')
@@ -88,13 +121,9 @@ export default function App() {
     [campaigns, panelCampaignId],
   )
 
-  if (fatalError) {
-    return <ApiKeyError message={fatalError.message} />
-  }
-
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--surface)' }}>
-      <TopBar isDark={isDark} onToggleDark={() => setIsDark((d) => !d)} />
+      <TopBar isDark={isDark} onToggleDark={onToggleDark} onDisconnect={onDisconnect} />
       <SummaryBar selectedCount={selectedIds.size} aggregate={aggregate} />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6">

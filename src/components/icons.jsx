@@ -56,3 +56,21 @@ export function ChevronRightIcon(props) {
     </svg>
   )
 }
+
+export function KeyIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4" {...props}>
+      <circle cx="7.5" cy="15.5" r="3.5" />
+      <path d="m10.6 12.4 7.9-7.9M15 9l3-3M20 6l2 2" />
+    </svg>
+  )
+}
+
+export function LockIcon(props) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5" {...props}>
+      <rect x="4" y="10" width="16" height="10" rx="2" />
+      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
+    </svg>
+  )
+}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiAuthError, fetchAllCampaigns, fetchCampaignsAnalytics } from '../lib/instantlyApi'
+import { ApiAuthError, ApiKeyMissingError, fetchAllCampaigns, fetchCampaignsAnalytics } from '../lib/instantlyApi'
 
 // "Initial sent" is new_leads_contacted_count — the count of distinct leads who were sent the
 // first-step email, which is what "initial sent" means: one per person in the campaign, not
@@ -50,10 +50,14 @@ function mergeCampaign(campaign, analytics) {
   }
 }
 
-export function useCampaignsData() {
+/**
+ * Loads campaigns + analytics. `onAuthError(message)` is called whenever the stored API key is
+ * missing or gets rejected by Instantly (401) — the caller is expected to clear it and bounce
+ * back to the "enter your API key" screen rather than treat this as a dead-end error state.
+ */
+export function useCampaignsData(onAuthError) {
   const [campaigns, setCampaigns] = useState([])
   const [loading, setLoading] = useState(true)
-  const [fatalError, setFatalError] = useState(null)
   const [toasts, setToasts] = useState([])
   const toastSeq = useRef(0)
   const startedRef = useRef(false)
@@ -72,7 +76,6 @@ export function useCampaignsData() {
 
   const load = useCallback(async () => {
     setLoading(true)
-    setFatalError(null)
 
     try {
       const [rawCampaigns, analytics] = await Promise.all([fetchAllCampaigns(), fetchCampaignsAnalytics()])
@@ -82,15 +85,15 @@ export function useCampaignsData() {
       merged.sort((a, b) => (b.createdAt ? Date.parse(b.createdAt) : 0) - (a.createdAt ? Date.parse(a.createdAt) : 0))
       setCampaigns(merged)
     } catch (err) {
-      if (err instanceof ApiAuthError) {
-        setFatalError(err)
+      if (err instanceof ApiAuthError || err instanceof ApiKeyMissingError) {
+        onAuthError?.(err.message)
       } else {
         pushToast(err.message || 'Failed to load campaign data.')
       }
     } finally {
       setLoading(false)
     }
-  }, [pushToast])
+  }, [pushToast, onAuthError])
 
   useEffect(() => {
     if (startedRef.current) return
@@ -98,5 +101,5 @@ export function useCampaignsData() {
     load()
   }, [load])
 
-  return { campaigns, loading, fatalError, toasts, dismissToast, reload: load }
+  return { campaigns, loading, toasts, dismissToast, reload: load }
 }
