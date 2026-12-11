@@ -6,18 +6,21 @@
 // apply, and returns the response as-is. No Authorization header (or an invalid one) simply gets
 // a 401 straight from Instantly, which the client already handles — bounces back to the
 // "enter your API key" screen.
+//
+// The [...path].js filename is what tells Vercel's routing "send any /api/instantly/* request
+// here" — but to read back *which* sub-path was requested, this parses req.url directly rather
+// than trusting req.query.path (the dynamic-route-segments-as-query-params convention), since
+// that depends on request-parsing details of this exact runtime/project setup that are hard to
+// verify from outside a live deployment. Parsing the raw URL has no such dependency.
 export default async function handler(req, res) {
-  const segments = Array.isArray(req.query.path) ? req.query.path : [req.query.path].filter(Boolean)
-  const url = new URL(`https://api.instantly.ai/api/v2/${segments.join('/')}`)
+  const incoming = new URL(req.url, 'http://placeholder')
+  const prefix = '/api/instantly/'
+  const subPath = incoming.pathname.startsWith(prefix) ? incoming.pathname.slice(prefix.length) : ''
 
-  for (const [key, value] of Object.entries(req.query)) {
-    if (key === 'path') continue
-    if (Array.isArray(value)) {
-      value.forEach((v) => url.searchParams.append(key, v))
-    } else {
-      url.searchParams.set(key, value)
-    }
-  }
+  const url = new URL(`https://api.instantly.ai/api/v2/${subPath}`)
+  incoming.searchParams.forEach((value, key) => {
+    url.searchParams.append(key, value)
+  })
 
   const authHeader = req.headers['authorization']
 
