@@ -3,19 +3,31 @@
 // its own Authorization header (the user's own Instantly API key, entered once into this app and
 // kept in that browser's localStorage — see src/lib/apiKeyStorage.js); this function just
 // forwards whatever header it received through to Instantly server-to-server, where CORS doesn't
-// apply, and returns the response as-is. No Authorization header (or an invalid one) simply gets
-// a 401 straight from Instantly, which the client already handles — bounces back to the
-// "enter your API key" screen.
+// apply, and returns the response as-is.
 //
 // The [...path].js filename is what tells Vercel's routing "send any /api/instantly/* request
-// here" — but to read back *which* sub-path was requested, this parses req.url directly rather
-// than trusting req.query.path (the dynamic-route-segments-as-query-params convention), since
-// that depends on request-parsing details of this exact runtime/project setup that are hard to
-// verify from outside a live deployment. Parsing the raw URL has no such dependency.
+// here." To read back *which* sub-path was requested, this strips any leading "api"/"instantly"
+// segments off req.url's pathname rather than assuming one fixed prefix string — because whether
+// Vercel hands this function the full original path (/api/instantly/campaigns) or an
+// already-route-stripped one (/campaigns) isn't something that could be confirmed without a live
+// deployment's logs, and getting that assumption wrong silently sends every request to
+// Instantly's bare API root (which 404s regardless of the API key's validity — exactly the
+// symptom that showed up). This works whichever way Vercel actually behaves.
 export default async function handler(req, res) {
   const incoming = new URL(req.url, 'http://placeholder')
-  const prefix = '/api/instantly/'
-  const subPath = incoming.pathname.startsWith(prefix) ? incoming.pathname.slice(prefix.length) : ''
+
+  const segments = incoming.pathname.split('/').filter(Boolean)
+  while (segments[0] === 'api' || segments[0] === 'instantly') {
+    segments.shift()
+  }
+  const subPath = segments.join('/')
+
+  if (!subPath) {
+    res.status(500).json({
+      message: `Proxy could not determine the Instantly API path from the request URL (${req.url}).`,
+    })
+    return
+  }
 
   const url = new URL(`https://api.instantly.ai/api/v2/${subPath}`)
   incoming.searchParams.forEach((value, key) => {
